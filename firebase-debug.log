@@ -1,0 +1,11 @@
+[debug] [2026-07-01T17:57:45.764Z] ----------------------------------------------------------------------
+[debug] [2026-07-01T17:57:45.766Z] Command:       D:\node js\node.exe C:\Users\USER\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js deploy --only firestore,hosting --project extensions-android-vscode
+[debug] [2026-07-01T17:57:45.767Z] CLI Version:   15.22.3
+[debug] [2026-07-01T17:57:45.767Z] Platform:      win32
+[debug] [2026-07-01T17:57:45.767Z] Node Version:  v22.14.0
+[debug] [2026-07-01T17:57:45.767Z] Detected Agent: codex_cli
+[debug] [2026-07-01T17:57:45.767Z] Time:          Thu Jul 02 2026 00:57:45 GMT+0700 (Waktu Indonesia Barat)
+[debug] [2026-07-01T17:57:45.767Z] ----------------------------------------------------------------------
+[debug] 
+[error] 
+[error] Error: Not in a Firebase app directory (could not locate firebase.json)

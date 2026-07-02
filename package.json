@@ -1,0 +1,15 @@
+{
+  "name": "putra-android-developer-portal",
+  "workspaces": ["frontend", "backend"], 
+  "scripts": {
+    "dev-frontend": "npm run dev --prefix frontend",
+    "dev-backend": "npm run dev --prefix backend",
+    "dev": "npm run dev-frontend",
+    "dev:all": "concurrently \"npm run dev-frontend\" \"npm run dev-backend\"",
+    "build": "npm run build --prefix frontend",
+    "preview": "npm run preview --prefix frontend"
+  },
+  "devDependencies": {
+    "concurrently": "latest"
+  }
+}

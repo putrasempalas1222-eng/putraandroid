@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'mputraramadhaniid@gmail.com';
+    }
+
+    match /apiKeys/{document} {
+      // Extension boleh membaca key untuk validasi.
+      allow read: if true;
+      allow update, delete: if isAdmin();
+      // User website hanya boleh mengelola key miliknya sendiri.
+      allow update, delete: if request.auth != null && request.auth.uid == resource.data.uid;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      // Extension boleh update field session device saja.
+      allow update: if request.auth == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastUsedAt',
+          'activeDeviceId',
+          'activeSessionId',
+          'activeDeviceAt'
+        ]);
+    }
+
+    match /users/{userId} {
+      allow read, update, delete: if isAdmin();
+      allow read, create, update: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /config/{document} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
