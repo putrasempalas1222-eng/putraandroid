@@ -41,6 +41,12 @@ const ApiKeyCard: React.FC<ApiKeyCardProps> = ({ apiKey, onRevoke, onToggleStatu
     });
   };
 
+  const tokenLimit = apiKey.tokenLimit || 1000;
+  const tokenRemaining = apiKey.tokenRemaining ?? tokenLimit;
+  const tokensUsed = apiKey.tokensUsed ?? Math.max(0, tokenLimit - tokenRemaining);
+  const tokenPercent = tokenLimit > 0 ? Math.max(0, Math.min(100, Math.round((tokenRemaining / tokenLimit) * 100))) : 0;
+  const tokenResetAt = apiKey.tokenResetAt;
+
   return (
     <div className={`p-5 rounded-xl bg-[#171a21] border transition-all duration-300 ${
       isNew 
@@ -110,8 +116,31 @@ const ApiKeyCard: React.FC<ApiKeyCardProps> = ({ apiKey, onRevoke, onToggleStatu
             </div>
           </div>
 
+          {/* Token Usage */}
+          <div className="p-3 rounded-lg bg-[#0f1115] border border-[rgba(255,255,255,0.06)]">
+            <div className="flex items-center justify-between text-xs mb-2">
+              <span className="font-bold text-gray-300">Putra Android AI Tokens</span>
+              <span className={`font-bold ${tokenRemaining > 0 ? 'text-cyan-300' : 'text-red-400'}`}>
+                {tokenRemaining} / {tokenLimit}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-white/5 overflow-hidden">
+              <div
+                className={`h-full rounded-full ${tokenRemaining > 0 ? 'bg-cyan-400' : 'bg-red-400'}`}
+                style={{ width: `${tokenPercent}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-gray-500 mt-2">
+              <span>Terpakai: {tokensUsed}</span>
+              <span>Sisa: {tokenPercent}%</span>
+            </div>
+            <div className="text-[11px] text-gray-400 mt-2 pt-2 border-t border-white/5">
+              Reset bulanan: <span className="text-gray-300">{tokenResetAt ? formatDate(tokenResetAt) : 'Tanggal 1, 00.00 WIB'}</span>
+            </div>
+          </div>
+
           {/* Metadata */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 text-xs text-gray-400">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2 text-xs text-gray-400">
             <div>
               <span className="block text-gray-500">Dibuat Pada</span>
               <span className="font-medium text-gray-300">{formatDate(apiKey.createdAt)}</span>
@@ -122,7 +151,7 @@ const ApiKeyCard: React.FC<ApiKeyCardProps> = ({ apiKey, onRevoke, onToggleStatu
                 {apiKey.lastUsedAt ? formatDate(apiKey.lastUsedAt) : 'Belum Pernah'}
               </span>
             </div>
-            <div className="col-span-2 sm:col-span-1">
+            <div>
               <span className="block text-gray-500">Status</span>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider mt-0.5 ${
                 apiKey.status === 'active'
@@ -132,6 +161,10 @@ const ApiKeyCard: React.FC<ApiKeyCardProps> = ({ apiKey, onRevoke, onToggleStatu
                 <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${apiKey.status === 'active' ? 'bg-emerald-400' : 'bg-red-400'}`}></span>
                 {apiKey.status === 'active' ? 'Aktif' : 'Dinonaktifkan'}
               </span>
+            </div>
+            <div>
+              <span className="block text-gray-500">Token AI</span>
+              <span className="font-medium text-gray-300">{tokenRemaining} tersisa</span>
             </div>
           </div>
         </div>

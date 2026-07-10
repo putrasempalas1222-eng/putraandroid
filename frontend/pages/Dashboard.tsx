@@ -5,6 +5,7 @@ import {
   query, 
   where, 
   getDocs, 
+  onSnapshot,
   setDoc,
   updateDoc, 
   deleteDoc, 
@@ -41,6 +42,11 @@ const createRawApiKey = () => {
   return `pa_live_${randomHex}`;
 };
 
+const nextMonthlyReset = (from = new Date()) => {
+  const jakarta = new Date(from.getTime() + 7 * 60 * 60 * 1000);
+  return new Date(Date.UTC(jakarta.getUTCFullYear(), jakarta.getUTCMonth() + 1, 1) - 7 * 60 * 60 * 1000);
+};
+
 const Dashboard: React.FC<DashboardProps> = ({ user }) => {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -74,11 +80,18 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
         appName: 'Putra Android',
         note: 'Kunci Baru',
         savedToDatabase: true,
-        source: 'dashboard'
+        source: 'dashboard',
+        tokenLimit: 1000,
+        tokenRemaining: 1000,
+        tokensUsed: 0,
+        tokenUpdatedAt: new Date(),
+        tokenResetAt: nextMonthlyReset(),
+        tokenPeriod: 'monthly' as const
       };
       await withTimeout(setDoc(keyRef, {
         ...newKeyData,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
+        tokenUpdatedAt: serverTimestamp()
       }), 12000);
       const createdKey: ApiKey = { id: keyRef.id, ...newKeyData };
       setApiKeys([createdKey]);
@@ -112,6 +125,15 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
       querySnapshot.forEach((doc) => {
         keys.push({ id: doc.id, ...doc.data() } as ApiKey);
       });
+      await Promise.all(keys.filter(key => !key.tokenResetAt).map(key => updateDoc(doc(db,'apiKeys',key.id),{
+        tokenLimit:key.tokenLimit||1000,
+        tokenRemaining:key.tokenRemaining??1000,
+        tokensUsed:key.tokensUsed||0,
+        tokenResetAt:nextMonthlyReset(),
+        tokenPeriod:'monthly',
+        tokenUpdatedAt:serverTimestamp()
+      })));
+      keys.forEach(key=>{if(!key.tokenResetAt){key.tokenResetAt=nextMonthlyReset();key.tokenPeriod='monthly';}});
       keys.sort((a, b) => {
         const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime();
         const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime();
@@ -132,7 +154,36 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
   };
 
   useEffect(() => {
-    fetchApiKeys();
+    setLoading(true);
+    const q = query(collection(db, 'apiKeys'), where('uid', '==', user.uid));
+    const stop = onSnapshot(q, async (querySnapshot) => {
+      const keys: ApiKey[] = [];
+      querySnapshot.forEach((doc) => {
+        keys.push({ id: doc.id, ...doc.data() } as ApiKey);
+      });
+      await Promise.all(keys.filter(key => !key.tokenResetAt).map(key => updateDoc(doc(db,'apiKeys',key.id),{
+        tokenLimit:key.tokenLimit||1000,
+        tokenRemaining:key.tokenRemaining??1000,
+        tokensUsed:key.tokensUsed||0,
+        tokenResetAt:nextMonthlyReset(),
+        tokenPeriod:'monthly',
+        tokenUpdatedAt:serverTimestamp()
+      })));
+      keys.forEach(key=>{if(!key.tokenResetAt){key.tokenResetAt=nextMonthlyReset();key.tokenPeriod='monthly';}});
+      keys.sort((a, b) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime();
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime();
+        return tb - ta;
+      });
+      setApiKeys(keys);
+      setLoading(false);
+      if (keys.length === 0) await autoGenerateKey(0);
+    }, (error) => {
+      console.error("Gagal realtime API keys:", error);
+      setApiKeyError(error instanceof Error ? error.message : 'Gagal mengambil API key realtime.');
+      setLoading(false);
+    });
+    return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.uid]);
 
@@ -241,7 +292,12 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
       const keyRef = doc(db, 'apiKeys', matchedKeyDoc.id);
       const now = new Date();
       await updateDoc(keyRef, {
-        lastUsedAt: serverTimestamp()
+        lastUsedAt: serverTimestamp(),
+        tokenLimit: keyData.tokenLimit || 1000,
+        tokenRemaining: keyData.tokenRemaining ?? 1000,
+        tokensUsed: keyData.tokensUsed || 0,
+        tokenResetAt:keyData.tokenResetAt||nextMonthlyReset(),
+        tokenPeriod:'monthly'
       });
 
       setValidationResult({
@@ -249,7 +305,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
         uid: keyData.uid,
         email: keyData.email,
         status: keyData.status,
-        timestamp: now.toISOString()
+        timestamp: now.toISOString(),
+        tokenLimit: keyData.tokenLimit || 1000,
+        tokenRemaining: keyData.tokenRemaining ?? 1000,
+        tokensUsed: keyData.tokensUsed || 0
+        ,tokenResetAt:new Date(keyData.tokenResetAt?.toDate?keyData.tokenResetAt.toDate():keyData.tokenResetAt||nextMonthlyReset()).toISOString()
       });
 
       // Refresh list to show updated lastUsedAt
@@ -283,7 +343,6 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
       <Header user={user} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        
         {/* Welcome Banner */}
         <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-blue-600/20 via-cyan-500/5 to-transparent border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

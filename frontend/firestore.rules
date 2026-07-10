@@ -12,13 +12,21 @@ service cloud.firestore {
       // User website hanya boleh mengelola key miliknya sendiri.
       allow update, delete: if request.auth != null && request.auth.uid == resource.data.uid;
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      // Extension boleh update field session device saja.
+      // Extension boleh update field session device dan kuota token AI.
       allow update: if request.auth == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'lastUsedAt',
           'activeDeviceId',
           'activeSessionId',
-          'activeDeviceAt'
+          'activeDeviceAt',
+          'tokenLimit',
+          'tokenRemaining',
+          'tokensUsed',
+          'lastTokenCharge',
+          'tokenUpdatedAt',
+          'tokenResetAt',
+          'tokenLastResetAt',
+          'tokenPeriod'
         ]);
     }
 

@@ -8,6 +8,13 @@ export interface ApiKey {
   lastUsedAt: any; // Firestore Timestamp or Date | null
   appName: string;
   note?: string;
+  tokenLimit?: number;
+  tokenRemaining?: number;
+  tokensUsed?: number;
+  tokenUpdatedAt?: any;
+  tokenResetAt?: any;
+  tokenLastResetAt?: any;
+  tokenPeriod?: 'monthly';
 }
 
 export interface ValidationResult {
@@ -17,4 +24,10 @@ export interface ValidationResult {
   status?: string;
   message?: string;
   timestamp?: string;
+  tokenLimit?: number;
+  tokenRemaining?: number;
+  tokensUsed?: number;
+  chargedTokens?: number;
+  tokenResetAt?: string;
+  tokenLastResetAt?: string;
 }

@@ -22,12 +22,17 @@ const fmt = (timestamp: any) => {
   return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
+const nextMonthlyReset = (from = new Date()) => {
+  const jakarta = new Date(from.getTime() + 7 * 60 * 60 * 1000);
+  return new Date(Date.UTC(jakarta.getUTCFullYear(), jakarta.getUTCMonth() + 1, 1) - 7 * 60 * 60 * 1000);
+};
+
 const AdminDashboard: React.FC<{ user: User }> = ({ user }) => {
   const [users, setUsers] = useState<PortalUser[]>([]);
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [release, setRelease] = useState({ latestVersion: '0.4.53', minimumVersion: '0.4.53', forceUpdate: true, updateUrl: '', message: 'Pembaruan Putra Android telah tiba. Silakan update extension melalui VS Code.' });
+  const [release, setRelease] = useState({ latestVersion: '0.4.55', minimumVersion: '0.4.55', forceUpdate: true, updateUrl: '', message: 'Pembaruan Putra Android telah tiba. Silakan update extension melalui VS Code.' });
   const [savingRelease,setSavingRelease]=useState(false);
 
   const load = async () => {
@@ -43,6 +48,11 @@ const AdminDashboard: React.FC<{ user: User }> = ({ user }) => {
       userSnap.forEach(item => nextUsers.push({ id: item.id, ...item.data() } as PortalUser));
       const nextKeys: ApiKey[] = [];
       keySnap.forEach(item => nextKeys.push({ id: item.id, ...item.data() } as ApiKey));
+      await Promise.all(nextKeys.filter(key=>!key.tokenResetAt).map(key=>updateDoc(doc(db,'apiKeys',key.id),{
+        tokenLimit:key.tokenLimit||1000,tokenRemaining:key.tokenRemaining??1000,tokensUsed:key.tokensUsed||0,
+        tokenResetAt:nextMonthlyReset(),tokenPeriod:'monthly',tokenUpdatedAt:serverTimestamp()
+      })));
+      nextKeys.forEach(key=>{if(!key.tokenResetAt){key.tokenResetAt=nextMonthlyReset();key.tokenPeriod='monthly';}});
       nextUsers.sort((a, b) => String(a.email || '').localeCompare(String(b.email || '')));
       setUsers(nextUsers);
       setKeys(nextKeys);
@@ -54,7 +64,28 @@ const AdminDashboard: React.FC<{ user: User }> = ({ user }) => {
     }
   };
 
-  useEffect(() => { void load();const stop=onSnapshot(doc(db,'config','extension'),snap=>{if(snap.exists())setRelease(prev=>({...prev,...snap.data()}));});return stop; }, []);
+  useEffect(() => {
+    setLoading(true);
+    const stopUsers=onSnapshot(collection(db,'users'),snap=>{
+      const nextUsers:PortalUser[]=[];
+      snap.forEach(item=>nextUsers.push({id:item.id,...item.data()} as PortalUser));
+      nextUsers.sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));
+      setUsers(nextUsers);
+    },e=>{setError(e.message);setLoading(false);});
+    const stopKeys=onSnapshot(collection(db,'apiKeys'),snap=>{
+      const nextKeys:ApiKey[]=[];
+      snap.forEach(item=>nextKeys.push({id:item.id,...item.data()} as ApiKey));
+      void Promise.all(nextKeys.filter(key=>!key.tokenResetAt).map(key=>updateDoc(doc(db,'apiKeys',key.id),{
+        tokenLimit:key.tokenLimit||1000,tokenRemaining:key.tokenRemaining??1000,tokensUsed:key.tokensUsed||0,
+        tokenResetAt:nextMonthlyReset(),tokenPeriod:'monthly',tokenUpdatedAt:serverTimestamp()
+      })));
+      nextKeys.forEach(key=>{if(!key.tokenResetAt){key.tokenResetAt=nextMonthlyReset();key.tokenPeriod='monthly';}});
+      setKeys(nextKeys);
+      setLoading(false);
+    },e=>{setError(e.message);setLoading(false);});
+    const stopRelease=onSnapshot(doc(db,'config','extension'),snap=>{if(snap.exists())setRelease(prev=>({...prev,...snap.data()}));});
+    return ()=>{stopUsers();stopKeys();stopRelease();};
+  }, []);
 
   const saveRelease=async()=>{setSavingRelease(true);setError('');try{if(!/^\d+\.\d+\.\d+$/.test(release.latestVersion)||!/^\d+\.\d+\.\d+$/.test(release.minimumVersion))throw new Error('Versi wajib memakai format seperti 0.4.52.');await setDoc(doc(db,'config','extension'),{...release,updatedAt:serverTimestamp(),updatedBy:user.email},{merge:true});}catch(e){setError(e instanceof Error?e.message:'Gagal menyimpan versi extension.');}finally{setSavingRelease(false);}};
 
@@ -76,6 +107,19 @@ const AdminDashboard: React.FC<{ user: User }> = ({ user }) => {
     if (!confirm(`Hapus API key milik ${key.email}?`)) return;
     await deleteDoc(doc(db, 'apiKeys', key.id));
     setKeys(prev => prev.filter(x => x.id !== key.id));
+  };
+
+  const resetTokens = async (key: ApiKey) => {
+    await updateDoc(doc(db, 'apiKeys', key.id), {
+      tokenLimit: 1000,
+      tokenRemaining: 1000,
+      tokensUsed: 0,
+      tokenUpdatedAt: serverTimestamp(),
+      tokenResetAt: nextMonthlyReset(),
+      tokenLastResetAt: serverTimestamp(),
+      tokenPeriod: 'monthly'
+    });
+    setKeys(prev => prev.map(x => x.id === key.id ? { ...x, tokenLimit: 1000, tokenRemaining: 1000, tokensUsed: 0, tokenResetAt: nextMonthlyReset(), tokenPeriod:'monthly' } : x));
   };
 
   const toggleBeta = async (target: PortalUser) => {
@@ -187,7 +231,7 @@ const AdminDashboard: React.FC<{ user: User }> = ({ user }) => {
                       <th className="p-4">Key</th>
                       <th className="p-4">Status</th>
                       <th className="p-4">Device</th>
-                      <th className="p-4">Copy</th>
+                      <th className="p-4">Token AI</th>
                       <th className="p-4">Aksi</th>
                     </tr>
                   </thead>
@@ -202,13 +246,22 @@ const AdminDashboard: React.FC<{ user: User }> = ({ user }) => {
                           </span>
                         </td>
                         <td className="p-4 text-gray-400 font-mono text-xs">{(key as any).activeDeviceId ? String((key as any).activeDeviceId).slice(0, 18) + '...' : '-'}</td>
-                        <td className="p-4 text-gray-400">{(key as any).copyCount || 0}</td>
+                        <td className="p-4">
+                          <div className="text-xs text-gray-300 font-semibold">{key.tokenRemaining ?? 1000} / {key.tokenLimit || 1000}</div>
+                          <div className="mt-1 h-1.5 w-24 rounded-full bg-white/10 overflow-hidden">
+                            <div className="h-full bg-cyan-400" style={{ width: `${Math.max(0, Math.min(100, Math.round(((key.tokenRemaining ?? 1000) / (key.tokenLimit || 1000)) * 100)))}%` }} />
+                          </div>
+                          <div className="mt-1 text-[10px] text-gray-500">Reset {fmt(key.tokenResetAt)} WIB</div>
+                        </td>
                         <td className="p-4 flex gap-2">
                           <button onClick={() => toggleKey(key)} className="px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20">
                             {key.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
                           </button>
                           <button onClick={() => deleteKey(key)} className="px-3 py-1.5 rounded-lg bg-red-500/10 text-red-300 border border-red-500/20">
                             Hapus
+                          </button>
+                          <button onClick={() => resetTokens(key)} className="px-3 py-1.5 rounded-lg bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                            Reset Token
                           </button>
                         </td>
                       </tr>
